@@ -238,7 +238,11 @@ class PharmacyController extends ChangeNotifier {
     required String referenceId,
     required String note,
     required String prevCrc32,
+    AuthRole? actorRoleOverride,
+    String? actorNameOverride,
   }) {
+    final role = actorRoleOverride ?? _sessionRole;
+    final name = actorNameOverride ?? _activeActorName;
     return Crc32Digest.sealEntry(
       seq: seq,
       entryId: 'JRN-${seq.toString().padLeft(4, '0')}',
@@ -246,8 +250,8 @@ class PharmacyController extends ChangeNotifier {
       drugId: drugId,
       batchId: batchId,
       deltaQtyBase: deltaQtyBase,
-      actorRole: _sessionRole,
-      actorName: _activeActorName,
+      actorRole: role,
+      actorName: name,
       referenceId: referenceId,
       note: note,
       occurredAt: clock(),
@@ -512,8 +516,16 @@ class PharmacyController extends ChangeNotifier {
           (d) => d.id == drugId,
           orElse: () => throw DomainException('Obat $drugId tidak ditemukan.'),
         );
-        if (batchNo.trim().isEmpty || supplierName.trim().isEmpty) {
+        final cleanBatchNo = batchNo.trim().toUpperCase();
+        if (cleanBatchNo.isEmpty || supplierName.trim().isEmpty) {
           throw const DomainException('Nomor batch dan nama PBF wajib diisi.');
+        }
+        if (current.batches.any(
+          (b) => b.drugId == drug.id && b.batchNo == cleanBatchNo,
+        )) {
+          throw DomainException(
+            'Nomor batch $cleanBatchNo sudah tercatat untuk ${drug.name}.',
+          );
         }
         if (quantity <= 0) {
           throw const DomainException('Jumlah penerimaan batch harus > 0.');
@@ -534,7 +546,7 @@ class PharmacyController extends ChangeNotifier {
         final batch = DrugBatch(
           id: _nextId('BTH'),
           drugId: drug.id,
-          batchNo: batchNo.trim().toUpperCase(),
+          batchNo: cleanBatchNo,
           supplierName: supplierName.trim(),
           expiryDate: dateOnly(expiryDate),
           receivedAt: today,
@@ -1005,6 +1017,7 @@ class PharmacyController extends ChangeNotifier {
         )) {
           _rateLimiter.recordFailure(now);
           _sessionRole = AuthRole.locked;
+          _activeActorName = 'Terkunci';
           notifyListeners();
           throw const DomainException('PIN Apoteker saat ini tidak cocok.');
         }
@@ -1044,6 +1057,8 @@ class PharmacyController extends ChangeNotifier {
           referenceId: targetRole.code,
           note: 'Pembaruan kredensial PIN ${targetRole.label}',
           prevCrc32: _lastCrc32(current),
+          actorRoleOverride: AuthRole.apotekerAdmin,
+          actorNameOverride: 'Apt. Rahma (Admin)',
         );
         final saved = await repository.saveState(
           current.copyWith(config: nextConfig),

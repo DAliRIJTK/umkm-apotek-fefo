@@ -82,12 +82,18 @@ class PartitionedLocalStoreRepository implements PharmacyStoreRepository {
   File get _journalFile => _file('stock_journal.jsonl');
 
   Future<void> _atomicWriteString(File target, String content) async {
-    final tmp = File('${target.path}.tmp.${pid}_${DateTime.now().microsecondsSinceEpoch}');
+    final tmp = File(
+      '${target.path}.tmp.${pid}_${DateTime.now().microsecondsSinceEpoch}',
+    );
     await tmp.writeAsString(content, flush: true);
-    if (await target.exists()) {
-      await target.delete();
+    try {
+      await tmp.rename(target.path);
+    } on FileSystemException {
+      if (await target.exists()) {
+        await target.delete();
+      }
+      await tmp.rename(target.path);
     }
-    await tmp.rename(target.path);
   }
 
   Future<int> _readRevision() async {
@@ -272,7 +278,15 @@ class PartitionedLocalStoreRepository implements PharmacyStoreRepository {
       );
     }
     final raw = await _journalFile.readAsString();
-    final (_, result) = _parseJournalLines(raw);
+    final (entries, result) = _parseJournalLines(raw);
+    if (result.isValid && entries.isEmpty && await _configFile.exists()) {
+      return const JournalIntegrityResult(
+        isValid: false,
+        totalEntries: 0,
+        brokenAtSeq: 1,
+        reason: 'Jurnal stok kosong atau terpotong padahal data apotek aktif.',
+      );
+    }
     return result;
   }
 }
