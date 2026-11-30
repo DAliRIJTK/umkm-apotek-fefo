@@ -143,11 +143,20 @@ class _PinUnlockDialogState extends State<_PinUnlockDialog> {
               ),
               onSubmitted: (_) => (_submitting || lockSecs > 0) ? null : _submit(),
             ),
-            if (lockSecs > 0)
-              LiveErrorText(
-                message: 'Sesi terkunci sementara. Coba lagi dalam $lockSecs detik.',
-              )
-            else
+            if (lockSecs > 0) ...[
+              const LiveErrorText(
+                message: 'Sesi PIN terkunci sementara karena 5× salah.',
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Tunggu $lockSecs detik sebelum mencoba kembali.',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: t.danger,
+                ),
+              ),
+            ] else
               LiveErrorText(message: _error),
           ],
         ),
@@ -160,10 +169,14 @@ class _PinUnlockDialogState extends State<_PinUnlockDialog> {
         FilledButton(
           onPressed: (_submitting || lockSecs > 0) ? null : _submit,
           child: _submitting
-              ? const SizedBox(
+              ? SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: t.textSecondary,
+                    semanticsLabel: 'Memproses',
+                  ),
                 )
               : const Text('Buka Sesi'),
         ),
@@ -195,6 +208,8 @@ class _ChangePinDialogState extends State<_ChangePinDialog> {
   final TextEditingController _adminPinCtrl = TextEditingController();
   final TextEditingController _newPinCtrl = TextEditingController();
   AuthRole _targetRole = AuthRole.kasir;
+  bool _obscureAdmin = true;
+  bool _obscureNew = true;
   bool _submitting = false;
   String? _error;
 
@@ -258,23 +273,36 @@ class _ChangePinDialogState extends State<_ChangePinDialog> {
             TextField(
               controller: _adminPinCtrl,
               keyboardType: TextInputType.number,
-              obscureText: true,
+              textInputAction: TextInputAction.next,
+              obscureText: _obscureAdmin,
               maxLength: 8,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'PIN Apoteker Saat Ini',
+                suffixIcon: IconButton(
+                  tooltip: _obscureAdmin ? 'Tampilkan PIN' : 'Sembunyikan PIN',
+                  onPressed: () => setState(() => _obscureAdmin = !_obscureAdmin),
+                  icon: Icon(_obscureAdmin ? Icons.visibility : Icons.visibility_off),
+                ),
               ),
             ),
             const SizedBox(height: 8),
             TextField(
               controller: _newPinCtrl,
               keyboardType: TextInputType.number,
-              obscureText: true,
+              textInputAction: TextInputAction.done,
+              obscureText: _obscureNew,
               maxLength: 8,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'PIN Baru (4–8 digit)',
+                suffixIcon: IconButton(
+                  tooltip: _obscureNew ? 'Tampilkan PIN' : 'Sembunyikan PIN',
+                  onPressed: () => setState(() => _obscureNew = !_obscureNew),
+                  icon: Icon(_obscureNew ? Icons.visibility : Icons.visibility_off),
+                ),
               ),
+              onSubmitted: (_) => _submitting ? null : _submit(),
             ),
             LiveErrorText(message: _error),
           ],
@@ -287,7 +315,17 @@ class _ChangePinDialogState extends State<_ChangePinDialog> {
         ),
         FilledButton(
           onPressed: _submitting ? null : _submit,
-          child: const Text('Simpan PIN'),
+          child: _submitting
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: context.tokens.textSecondary,
+                    semanticsLabel: 'Memproses',
+                  ),
+                )
+              : const Text('Simpan PIN'),
         ),
       ],
     );

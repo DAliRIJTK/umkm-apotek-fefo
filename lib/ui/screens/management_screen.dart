@@ -624,122 +624,134 @@ class _AddDrugDialogState extends State<_AddDrugDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Tambah Obat Baru'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _skuCtrl,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                labelText: 'SKU',
-                hintText: 'Contoh: OBT-007',
+    final t = context.tokens;
+    return Dialog.fullscreen(
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Tutup',
+            onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close),
+          ),
+          title: const Text('Tambah Obat Baru'),
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              TextField(
+                controller: _skuCtrl,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'SKU',
+                  hintText: 'Contoh: OBT-007',
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Nama Obat / Merek',
+              const SizedBox(height: 10),
+              TextField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Obat / Merek',
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _genericCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Nama Generik / Kandungan',
+              const SizedBox(height: 10),
+              TextField(
+                controller: _genericCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Generik / Kandungan',
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<DrugCategory>(
-              isExpanded: true,
-              initialValue: _category,
-              decoration: const InputDecoration(labelText: 'Kategori Obat'),
-              items: [
-                for (final cat in DrugCategory.values)
-                  DropdownMenuItem(
-                    value: cat,
-                    child: Text(cat.label),
-                  ),
-              ],
-              onChanged: (val) {
-                if (val != null) setState(() => _category = val);
-              },
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _baseUnitCtrl,
-              decoration: const InputDecoration(labelText: 'Satuan Dasar'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _packUnitCtrl,
-              decoration: const InputDecoration(labelText: 'Satuan Kemasan'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _unitsPerPackCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Isi Dasar per Kemasan'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _packsPerBoxCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Kemasan per Box'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _priceBaseCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Harga Jual Satuan Dasar (Rp)',
+              const SizedBox(height: 10),
+              DropdownButtonFormField<DrugCategory>(
+                isExpanded: true,
+                initialValue: _category,
+                decoration: const InputDecoration(labelText: 'Kategori Obat'),
+                items: [
+                  for (final cat in DrugCategory.values)
+                    DropdownMenuItem(
+                      value: cat,
+                      child: Text(cat.label),
+                    ),
+                ],
+                onChanged: (val) {
+                  if (val != null) setState(() => _category = val);
+                },
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _pricePackCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Harga Jual Kemasan (Rp)',
+              const SizedBox(height: 10),
+              TextField(
+                controller: _baseUnitCtrl,
+                decoration: const InputDecoration(labelText: 'Satuan Dasar'),
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _minStockCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Stok Minimum (Satuan Dasar)',
+              const SizedBox(height: 10),
+              TextField(
+                controller: _packUnitCtrl,
+                decoration: const InputDecoration(labelText: 'Satuan Kemasan'),
               ),
-            ),
-            LiveErrorText(message: _error),
-          ],
+              const SizedBox(height: 10),
+              TextField(
+                controller: _unitsPerPackCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(labelText: 'Isi per Kemasan'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _packsPerBoxCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(labelText: 'Kemasan per Box'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _priceBaseCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Harga Satuan Dasar (Rp)',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _pricePackCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Harga Kemasan (Rp)',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _minStockCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Stok Minimum',
+                  helperText: 'Dalam satuan dasar',
+                ),
+              ),
+              LiveErrorText(message: _error),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _submitting ? null : _submit,
+                  child: _submitting
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: t.textSecondary,
+                            semanticsLabel: 'Memproses',
+                          ),
+                        )
+                      : const Text('Simpan Obat'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: _submitting ? null : _submit,
-          child: _submitting
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Simpan Obat'),
-        ),
-      ],
     );
   }
 }
@@ -864,10 +876,14 @@ class _PatientUpsertDialogState extends State<_PatientUpsertDialog> {
         FilledButton(
           onPressed: _submitting ? null : _submit,
           child: _submitting
-              ? const SizedBox(
+              ? SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: context.tokens.textSecondary,
+                    semanticsLabel: 'Memproses',
+                  ),
                 )
               : const Text('Simpan'),
         ),

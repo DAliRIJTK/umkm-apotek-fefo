@@ -251,7 +251,9 @@ class _ObatSakuShellState extends State<_ObatSakuShell> {
                   SingleChildScrollView(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        minHeight: size.height - kToolbarHeight - 40,
+                        minHeight: size.height -
+                            kToolbarHeight -
+                            MediaQuery.paddingOf(context).vertical,
                       ),
                       child: IntrinsicHeight(
                         child: NavigationRail(

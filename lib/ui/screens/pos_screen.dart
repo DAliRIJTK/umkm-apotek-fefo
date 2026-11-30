@@ -406,27 +406,11 @@ class _PosScreenState extends State<PosScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Keranjang & Checkout FEFO',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: t.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        _cart.isEmpty
-                            ? 'Belum ada item dipilih'
-                            : '$totalItems satuan • Total ${formatIdr(summary?.totalSellIdr ?? 0)}',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: t.textSecondary,
-                        ),
-                      ),
-                    ],
+                  child: SectionHeader(
+                    title: 'Keranjang & Checkout FEFO',
+                    subtitle: _cart.isEmpty
+                        ? 'Belum ada item dipilih'
+                        : '$totalItems satuan • Total ${formatIdr(summary?.totalSellIdr ?? 0)}',
                   ),
                 ),
                 IconButton(
@@ -468,47 +452,51 @@ class _PosScreenState extends State<PosScreen> {
                     runSpacing: 8,
                     alignment: WrapAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Subtotal Penjualan',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: t.textSecondary,
+                      MergeSemantics(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Subtotal Penjualan',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: t.textSecondary,
+                              ),
                             ),
-                          ),
-                          Text(
-                            formatIdr(summary.totalSellIdr),
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: t.primary,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                            Text(
+                              formatIdr(summary.totalSellIdr),
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: t.primary,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Est. Margin Kotor',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: t.textSecondary,
+                      MergeSemantics(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Est. Margin Kotor',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: t.textSecondary,
+                              ),
                             ),
-                          ),
-                          Text(
-                            formatIdr(estMargin),
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: t.accent,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                            Text(
+                              formatIdr(estMargin),
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: t.accent,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -659,40 +647,32 @@ class _PosScreenState extends State<PosScreen> {
                   ),
                   if (_paymentMethod == PaymentMethod.tunai) ...[
                     const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minWidth: 180,
-                            maxWidth: 260,
-                          ),
-                          child: TextField(
-                            controller: _paidCtrl,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            onChanged: (_) => _paidEditedManually = true,
-                            decoration: const InputDecoration(
-                              labelText: 'Nominal Bayar Tunai (Rp)',
-                            ),
-                          ),
-                        ),
-                        OutlinedButton(
-                          onPressed: () {
-                            setState(() {
-                              _paidEditedManually = false;
-                              _paidCtrl.text = summary.totalSellIdr.toString();
-                            });
-                          },
-                          child: const Text('Uang Pas'),
-                        ),
+                    TextField(
+                      controller: _paidCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
                       ],
+                      onChanged: (_) => _paidEditedManually = true,
+                      decoration: const InputDecoration(
+                        labelText: 'Nominal Bayar Tunai (Rp)',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton(
+                        onPressed: () {
+                          setState(() {
+                            _paidEditedManually = false;
+                            _paidCtrl.text = summary.totalSellIdr.toString();
+                          });
+                        },
+                        child: const Text('Uang Pas'),
+                      ),
                     ),
                   ],
+                  LiveErrorText(message: _posError),
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
@@ -704,7 +684,8 @@ class _PosScreenState extends State<PosScreen> {
                               height: 18,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: t.onPrimary,
+                                color: t.textSecondary,
+                                semanticsLabel: 'Memproses',
                               ),
                             )
                           : const Icon(Icons.point_of_sale),
@@ -1029,27 +1010,34 @@ class _CartLineTile extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             IconButton(
-              tooltip: 'Kurangi kuantitas ${preview.drug.name}',
+              tooltip:
+                  'Kurangi ${preview.drug.name} (${preview.drug.unitLabel(preview.unitMode)})',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: onDecrement,
               icon: const Icon(Icons.remove_circle_outline),
             ),
-            Text(
-              '${preview.unitQty}',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: t.textPrimary,
+            Semantics(
+              label:
+                  '${preview.unitQty} ${preview.drug.unitLabel(preview.unitMode)}',
+              child: Text(
+                '${preview.unitQty}',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: t.textPrimary,
+                ),
               ),
             ),
             IconButton(
-              tooltip: 'Tambah kuantitas ${preview.drug.name}',
+              tooltip:
+                  'Tambah ${preview.drug.name} (${preview.drug.unitLabel(preview.unitMode)})',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: onIncrement,
               icon: const Icon(Icons.add_circle_outline),
             ),
             IconButton(
-              tooltip: 'Hapus ${preview.drug.name} dari keranjang',
+              tooltip:
+                  'Hapus ${preview.drug.name} (${preview.drug.unitLabel(preview.unitMode)})',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: onRemove,
               icon: Icon(Icons.delete_outline, color: t.danger),

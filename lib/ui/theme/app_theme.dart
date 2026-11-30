@@ -235,6 +235,28 @@ class AppTheme {
         ),
       ),
       dividerTheme: DividerThemeData(color: t.border, thickness: 1),
+      chipTheme: ChipThemeData(
+        backgroundColor: t.surface,
+        selectedColor: t.primaryContainer,
+        labelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: t.textPrimary,
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: t.onPrimaryContainer,
+        ),
+        side: WidgetStateBorderSide.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return BorderSide(
+            color: selected ? t.primary : t.controlBorder,
+            width: 1.2,
+          );
+        }),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: t.surface,
@@ -283,12 +305,18 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: t.surface,
-        indicatorColor: t.primaryContainer,
+        indicatorColor: brightness == Brightness.light
+            ? const Color(0xFF99F6E4)
+            : const Color(0xFF155E75),
         surfaceTintColor: Colors.transparent,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
-            color: selected ? t.onPrimaryContainer : t.textSecondary,
+            color: selected
+                ? (brightness == Brightness.light
+                    ? t.textPrimary
+                    : const Color(0xFFECFEFF))
+                : t.textSecondary,
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
@@ -296,19 +324,31 @@ class AppTheme {
           return TextStyle(
             fontSize: 12,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? t.onPrimaryContainer : t.textSecondary,
+            color: selected
+                ? (brightness == Brightness.light
+                    ? t.textPrimary
+                    : const Color(0xFFECFEFF))
+                : t.textSecondary,
           );
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: t.surface,
-        indicatorColor: t.primaryContainer,
-        selectedIconTheme: IconThemeData(color: t.onPrimaryContainer),
+        indicatorColor: brightness == Brightness.light
+            ? const Color(0xFF99F6E4)
+            : const Color(0xFF155E75),
+        selectedIconTheme: IconThemeData(
+          color: brightness == Brightness.light
+              ? t.textPrimary
+              : const Color(0xFFECFEFF),
+        ),
         unselectedIconTheme: IconThemeData(color: t.textSecondary),
         selectedLabelTextStyle: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: t.onPrimaryContainer,
+          color: brightness == Brightness.light
+              ? t.textPrimary
+              : const Color(0xFFECFEFF),
         ),
         unselectedLabelTextStyle: TextStyle(
           fontSize: 12,

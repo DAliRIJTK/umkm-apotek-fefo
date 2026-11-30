@@ -58,7 +58,7 @@ void main() {
     await tester.tap(find.text('Shift'));
     await tester.pumpAndSettle();
     expect(find.text('ObatSaku • Shift & Kartu Stok'), findsOneWidget);
-    expect(find.text('SHF-20261130-01'), findsOneWidget);
+    expect(find.textContaining('SHF-20261130-01'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Lihat Nota'),
       200,
@@ -204,9 +204,23 @@ void main() {
         await tester.tap(find.text(tab).last);
         await tester.pumpAndSettle();
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         await expectLater(tester, meetsGuideline(textContrastGuideline));
       }
+      // Uji WCAG dialog PIN unlock pada kedua mode tema
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Terkunci'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
       handle.dispose();
     }
   });
@@ -236,13 +250,13 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    // Landscape 667x375 across all tabs
+    // Landscape 667x375 at 1.6x text scale across all tabs
     tester.view.physicalSize = const Size(667, 375);
     await tester.pumpWidget(
       wrapViewport(
         controller: ctrl,
         size: const Size(667, 375),
-        textScale: 1.0,
+        textScale: 1.6,
       ),
     );
     await tester.pumpAndSettle();

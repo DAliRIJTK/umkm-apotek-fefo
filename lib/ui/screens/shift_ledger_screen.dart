@@ -176,32 +176,17 @@ class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                StatusBadge(
-                  label: active.status.label,
-                  background: t.accentContainer,
-                  foreground: t.onAccentContainer,
-                  borderColor: t.accent,
-                  icon: Icons.point_of_sale_rounded,
-                ),
-                Text(
-                  active.shiftCode,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: t.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Kasir: ${active.cashierName} • Dibuka ${_formatDateTime(active.openedAt)}',
-              style: TextStyle(fontSize: 13, color: t.textSecondary),
+            SectionHeader(
+              title: 'Shift Aktif • ${active.shiftCode}',
+              subtitle:
+                  'Kasir: ${active.cashierName} • Dibuka ${_formatDateTime(active.openedAt)}',
+              trailing: StatusBadge(
+                label: active.status.label,
+                background: t.accentContainer,
+                foreground: t.onAccentContainer,
+                borderColor: t.accent,
+                icon: Icons.point_of_sale_rounded,
+              ),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -560,7 +545,7 @@ class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
               child: Text(
                 'CRC32 ${entry.crc32}',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: t.onPrimaryContainer,
                   fontFamily: 'monospace',

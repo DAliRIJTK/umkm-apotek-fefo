@@ -407,10 +407,14 @@ class _SharedOpenShiftDialogState extends State<_SharedOpenShiftDialog> {
         FilledButton(
           onPressed: _submitting ? null : _submit,
           child: _submitting
-              ? const SizedBox(
+              ? SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: context.tokens.textSecondary,
+                    semanticsLabel: 'Memproses',
+                  ),
                 )
               : const Text('Buka Shift'),
         ),

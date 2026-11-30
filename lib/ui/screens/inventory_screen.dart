@@ -345,13 +345,28 @@ class _InventoryDrugCard extends StatelessWidget {
               spacing: 12,
               runSpacing: 6,
               children: [
-                Text(
-                  'Stok Aman: $safeStockBase ${drug.baseUnit} (Min ${drug.minStockBase})',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: isLow ? t.warning : t.accent,
-                  ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Stok Aman: $safeStockBase ${drug.baseUnit} (Min ${drug.minStockBase})',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: isLow ? t.warning : t.accent,
+                      ),
+                    ),
+                    if (isLow)
+                      StatusBadge(
+                        label: 'Stok Tipis',
+                        background: t.warningContainer,
+                        foreground: t.warning,
+                        borderColor: t.warning,
+                        icon: Icons.trending_down,
+                      ),
+                  ],
                 ),
                 if (expiredStockBase > 0)
                   Text(
@@ -481,7 +496,7 @@ class _BatchTile extends StatelessWidget {
                   label: 'Dimusnahkan',
                   background: t.surface,
                   foreground: t.textSecondary,
-                  borderColor: t.border,
+                  borderColor: t.controlBorder,
                   icon: Icons.delete_sweep_outlined,
                 )
               else
@@ -677,7 +692,8 @@ class _ReceiveBatchDialogState extends State<_ReceiveBatchDialog> {
             TextField(
               controller: _expiryCtrl,
               decoration: InputDecoration(
-                labelText: 'Tanggal Kedaluwarsa (YYYY-MM-DD)',
+                labelText: 'Tanggal ED',
+                helperText: 'Format YYYY-MM-DD',
                 hintText: '2027-12-31',
                 suffixIcon: IconButton(
                   tooltip: 'Pilih tanggal kedaluwarsa',
@@ -705,7 +721,8 @@ class _ReceiveBatchDialogState extends State<_ReceiveBatchDialog> {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(
-                labelText: 'Total Harga Beli Faktur PBF (Rp)',
+                labelText: 'Total Beli (Rp)',
+                helperText: 'Total faktur PBF untuk batch ini',
               ),
             ),
             LiveErrorText(message: _error),
@@ -927,14 +944,15 @@ class _OpnameDialogState extends State<_OpnameDialog> {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
-                labelText: 'Hasil Hitung Fisik (${widget.drug.baseUnit})',
+                labelText: 'Hitung Fisik (${widget.drug.baseUnit})',
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _reasonCtrl,
               decoration: const InputDecoration(
-                labelText: 'Alasan Penyesuaian (Min. 4 karakter)',
+                labelText: 'Alasan Opname',
+                helperText: 'Minimal 4 karakter',
                 hintText: 'Contoh: Selisih hitung rak etalase',
               ),
             ),
@@ -1021,7 +1039,8 @@ class _DisposeExpiredDialogState extends State<_DisposeExpiredDialog> {
             TextField(
               controller: _noteCtrl,
               decoration: const InputDecoration(
-                labelText: 'Nomor Berita Acara / Catatan (Min. 4 karakter)',
+                labelText: 'Nomor Berita Acara',
+                helperText: 'Minimal 4 karakter',
                 hintText: 'Contoh: BA-ED-2026-11-01',
               ),
             ),
