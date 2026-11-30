@@ -42,7 +42,7 @@ class _PosScreenState extends State<PosScreen> {
     super.dispose();
   }
 
-  List<CartItemInput> _cartInputs() => _cart
+  List<CartItemInput> _toCartInputs(List<_CartLineKey> source) => source
       .map(
         (e) => CartItemInput(
           drugId: e.drugId,
@@ -51,6 +51,8 @@ class _PosScreenState extends State<PosScreen> {
         ),
       )
       .toList(growable: false);
+
+  List<CartItemInput> _cartInputs() => _toCartInputs(_cart);
 
   void _syncPaidField(int totalSellIdr) {
     if (_paymentMethod != PaymentMethod.tunai || !_paidEditedManually) {
@@ -71,15 +73,7 @@ class _PosScreenState extends State<PosScreen> {
 
     try {
       final (_, summary) = widget.controller.previewCart(
-        items: nextCart
-            .map(
-              (e) => CartItemInput(
-                drugId: e.drugId,
-                unitMode: e.unitMode,
-                quantity: e.quantity,
-              ),
-            )
-            .toList(growable: false),
+        items: _toCartInputs(nextCart),
         patientId: _selectedPatientId,
       );
       setState(() {
@@ -109,15 +103,7 @@ class _PosScreenState extends State<PosScreen> {
 
     try {
       final (_, summary) = widget.controller.previewCart(
-        items: nextCart
-            .map(
-              (e) => CartItemInput(
-                drugId: e.drugId,
-                unitMode: e.unitMode,
-                quantity: e.quantity,
-              ),
-            )
-            .toList(growable: false),
+        items: _toCartInputs(nextCart),
         patientId: _selectedPatientId,
       );
       setState(() {
@@ -142,15 +128,7 @@ class _PosScreenState extends State<PosScreen> {
     var nextTotal = 0;
     try {
       final (_, summary) = widget.controller.previewCart(
-        items: nextCart
-            .map(
-              (e) => CartItemInput(
-                drugId: e.drugId,
-                unitMode: e.unitMode,
-                quantity: e.quantity,
-              ),
-            )
-            .toList(growable: false),
+        items: _toCartInputs(nextCart),
         patientId: _selectedPatientId,
       );
       nextTotal = summary.totalSellIdr;
@@ -179,10 +157,7 @@ class _PosScreenState extends State<PosScreen> {
       if (!mounted || !widget.controller.isAuthenticated) return;
     }
 
-    await showDialog<CashierShift>(
-      context: context,
-      builder: (_) => _OpenShiftDialog(controller: widget.controller),
-    );
+    await showOpenShiftDialog(context, widget.controller);
   }
 
   Future<void> _checkout(CartSafetySummary summary) async {
@@ -218,6 +193,8 @@ class _PosScreenState extends State<PosScreen> {
       if (!mounted) return;
       setState(() {
         _cart.clear();
+        _selectedPatientId = null;
+        _cartExpanded = false;
         _rxNoCtrl.clear();
         _doctorCtrl.clear();
         _allergyOverrideCtrl.clear();
@@ -226,12 +203,10 @@ class _PosScreenState extends State<PosScreen> {
         _submitting = false;
         _posError = null;
       });
-      await showDialog<void>(
-        context: context,
-        builder: (_) => _ReceiptDialog(
-          tx: tx,
-          config: widget.controller.state.config,
-        ),
+      await showReceiptDialog(
+        context,
+        tx: tx,
+        config: widget.controller.state.config,
       );
     } on DomainException catch (e) {
       if (!mounted) return;
@@ -1080,180 +1055,6 @@ class _CartLineTile extends StatelessWidget {
               icon: Icon(Icons.delete_outline, color: t.danger),
             ),
           ],
-        ),
-      ],
-    );
-  }
-}
-
-class _OpenShiftDialog extends StatefulWidget {
-  final PharmacyController controller;
-
-  const _OpenShiftDialog({required this.controller});
-
-  @override
-  State<_OpenShiftDialog> createState() => _OpenShiftDialogState();
-}
-
-class _OpenShiftDialogState extends State<_OpenShiftDialog> {
-  final TextEditingController _cashierCtrl = TextEditingController();
-  final TextEditingController _openingCashCtrl =
-      TextEditingController(text: '200000');
-  bool _submitting = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _cashierCtrl.text = widget.controller.activeActorName == 'Terkunci'
-        ? ''
-        : widget.controller.activeActorName;
-  }
-
-  @override
-  void dispose() {
-    _cashierCtrl.dispose();
-    _openingCashCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
-    try {
-      final cash = int.tryParse(_openingCashCtrl.text.trim()) ?? -1;
-      final shift = await widget.controller.openShift(
-        cashierName: _cashierCtrl.text,
-        openingCashIdr: cash,
-      );
-      if (!mounted) return;
-      Navigator.of(context).pop(shift);
-    } on DomainException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _submitting = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Buka Shift Kasir'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _cashierCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Nama Kasir',
-                hintText: 'Contoh: Siti (Kasir Pagi)',
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _openingCashCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Modal Awal Laci (Rp)',
-              ),
-            ),
-            LiveErrorText(message: _error),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: _submitting ? null : _submit,
-          child: const Text('Buka Shift'),
-        ),
-      ],
-    );
-  }
-}
-
-class _ReceiptDialog extends StatefulWidget {
-  final SaleTransaction tx;
-  final PharmacyConfig config;
-
-  const _ReceiptDialog({required this.tx, required this.config});
-
-  @override
-  State<_ReceiptDialog> createState() => _ReceiptDialogState();
-}
-
-class _ReceiptDialogState extends State<_ReceiptDialog> {
-  bool _copied = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final text = whatsappReceiptText(widget.tx, widget.config);
-
-    return AlertDialog(
-      title: Text('Nota ${widget.tx.invoiceNo}'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: t.surfaceAlt,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: t.border),
-              ),
-              child: SelectableText(
-                text,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: t.textPrimary,
-                  height: 1.4,
-                ),
-              ),
-            ),
-            if (_copied) ...[
-              const SizedBox(height: 10),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  'Teks nota WhatsApp berhasil disalin ke clipboard.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: t.accent,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        OutlinedButton.icon(
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: text));
-            if (!mounted) return;
-            setState(() => _copied = true);
-          },
-          icon: const Icon(Icons.copy),
-          label: const Text('Salin Nota WA'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Selesai'),
         ),
       ],
     );

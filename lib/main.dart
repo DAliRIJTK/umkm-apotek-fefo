@@ -46,8 +46,11 @@ class _ObatSakuAppState extends State<ObatSakuApp> {
       _controller = widget.controller!;
       _ownsController = false;
     } else {
+      final baseDir = Platform.environment['LOCALAPPDATA'] ??
+          Platform.environment['HOME'] ??
+          Directory.current.path;
       final dataDir = Directory(
-        '${Directory.systemTemp.path}${Platform.pathSeparator}obatsaku_local_store',
+        '$baseDir${Platform.pathSeparator}.obatsaku_local_store',
       );
       _controller = PharmacyController(
         repository: PartitionedLocalStoreRepository(directory: dataDir),
@@ -142,50 +145,59 @@ class _ObatSakuShellState extends State<_ObatSakuShell> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
-        final t = context.tokens;
-        final role = widget.controller.sessionRole;
-        final isBrightAppBar = Theme.of(context).brightness == Brightness.light;
-        final pillBg = isBrightAppBar ? t.primaryContainer : t.surfaceAlt;
-        final pillFg = isBrightAppBar ? t.onPrimaryContainer : t.textPrimary;
-        final pillBorder = isBrightAppBar ? t.primaryContainer : t.controlBorder;
+    final t = context.tokens;
+    final body = IndexedStack(
+      index: _tabIndex,
+      children: [
+        PosScreen(controller: widget.controller),
+        InventoryScreen(controller: widget.controller),
+        ShiftLedgerScreen(controller: widget.controller),
+        ManagementScreen(
+          controller: widget.controller,
+          themeMode: widget.themeMode,
+          onThemeModeChanged: widget.onThemeModeChanged,
+        ),
+      ],
+    );
 
-        final body = IndexedStack(
-          index: _tabIndex,
-          children: [
-            PosScreen(controller: widget.controller),
-            InventoryScreen(controller: widget.controller),
-            ShiftLedgerScreen(controller: widget.controller),
-            ManagementScreen(
-              controller: widget.controller,
-              themeMode: widget.themeMode,
-              onThemeModeChanged: widget.onThemeModeChanged,
-            ),
-          ],
-        );
+    final size = MediaQuery.sizeOf(context);
+    final useRail = size.width >= 600 && size.height >= 480;
 
-        final size = MediaQuery.sizeOf(context);
-        final useRail = size.width >= 600 && size.height >= 480;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          _titles[_tabIndex],
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) {
+              final tokens = context.tokens;
+              final role = widget.controller.sessionRole;
+              final isBrightAppBar =
+                  Theme.of(context).brightness == Brightness.light;
+              final pillBg =
+                  isBrightAppBar ? tokens.primaryContainer : tokens.surfaceAlt;
+              final pillFg =
+                  isBrightAppBar ? tokens.onPrimaryContainer : tokens.textPrimary;
+              final pillBorder = isBrightAppBar
+                  ? tokens.primaryContainer
+                  : tokens.controlBorder;
 
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(
-              _titles[_tabIndex],
-              overflow: TextOverflow.ellipsis,
-            ),
-            actions: [
-              Padding(
+              return Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: Semantics(
                   button: true,
-                  label: 'Status sesi akses ${role.label}. Ketuk untuk ganti atau buka PIN.',
+                  label:
+                      'Status sesi akses ${role.label}. Ketuk untuk ganti atau buka PIN.',
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(999),
-                      onTap: () => showPinUnlockDialog(context, widget.controller),
+                      onTap: () =>
+                          showPinUnlockDialog(context, widget.controller),
                       child: Center(
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -227,86 +239,86 @@ class _ObatSakuShellState extends State<_ObatSakuShell> {
                     ),
                   ),
                 ),
-              ),
-            ],
+              );
+            },
           ),
-          body: SafeArea(
-            child: useRail
-                ? Row(
-                    children: [
-                      SingleChildScrollView(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: size.height - kToolbarHeight - 40,
-                          ),
-                          child: IntrinsicHeight(
-                            child: NavigationRail(
-                              selectedIndex: _tabIndex,
-                              labelType: NavigationRailLabelType.all,
-                              onDestinationSelected: (i) =>
-                                  setState(() => _tabIndex = i),
-                              destinations: const [
-                                NavigationRailDestination(
-                                  icon: Icon(Icons.point_of_sale_outlined),
-                                  selectedIcon: Icon(Icons.point_of_sale),
-                                  label: Text('Kasir'),
-                                ),
-                                NavigationRailDestination(
-                                  icon: Icon(Icons.inventory_2_outlined),
-                                  selectedIcon: Icon(Icons.inventory_2),
-                                  label: Text('Rak'),
-                                ),
-                                NavigationRailDestination(
-                                  icon: Icon(Icons.receipt_long_outlined),
-                                  selectedIcon: Icon(Icons.receipt_long),
-                                  label: Text('Shift'),
-                                ),
-                                NavigationRailDestination(
-                                  icon: Icon(Icons.admin_panel_settings_outlined),
-                                  selectedIcon: Icon(Icons.admin_panel_settings),
-                                  label: Text('Kelola'),
-                                ),
-                              ],
+        ],
+      ),
+      body: SafeArea(
+        child: useRail
+            ? Row(
+                children: [
+                  SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: size.height - kToolbarHeight - 40,
+                      ),
+                      child: IntrinsicHeight(
+                        child: NavigationRail(
+                          selectedIndex: _tabIndex,
+                          labelType: NavigationRailLabelType.all,
+                          onDestinationSelected: (i) =>
+                              setState(() => _tabIndex = i),
+                          destinations: const [
+                            NavigationRailDestination(
+                              icon: Icon(Icons.point_of_sale_outlined),
+                              selectedIcon: Icon(Icons.point_of_sale),
+                              label: Text('Kasir'),
                             ),
-                          ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.inventory_2_outlined),
+                              selectedIcon: Icon(Icons.inventory_2),
+                              label: Text('Rak'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.receipt_long_outlined),
+                              selectedIcon: Icon(Icons.receipt_long),
+                              label: Text('Shift'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.admin_panel_settings_outlined),
+                              selectedIcon: Icon(Icons.admin_panel_settings),
+                              label: Text('Kelola'),
+                            ),
+                          ],
                         ),
                       ),
-                      VerticalDivider(width: 1, color: t.border),
-                      Expanded(child: body),
-                    ],
-                  )
-                : body,
-          ),
-          bottomNavigationBar: useRail
-              ? null
-              : NavigationBar(
-                  selectedIndex: _tabIndex,
-                  onDestinationSelected: (i) => setState(() => _tabIndex = i),
-                  destinations: const [
-                    NavigationDestination(
-                      icon: Icon(Icons.point_of_sale_outlined),
-                      selectedIcon: Icon(Icons.point_of_sale),
-                      label: 'Kasir',
                     ),
-                    NavigationDestination(
-                      icon: Icon(Icons.inventory_2_outlined),
-                      selectedIcon: Icon(Icons.inventory_2),
-                      label: 'Rak',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.receipt_long_outlined),
-                      selectedIcon: Icon(Icons.receipt_long),
-                      label: 'Shift',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.admin_panel_settings_outlined),
-                      selectedIcon: Icon(Icons.admin_panel_settings),
-                      label: 'Kelola',
-                    ),
-                  ],
+                  ),
+                  VerticalDivider(width: 1, color: t.border),
+                  Expanded(child: body),
+                ],
+              )
+            : body,
+      ),
+      bottomNavigationBar: useRail
+          ? null
+          : NavigationBar(
+              selectedIndex: _tabIndex,
+              onDestinationSelected: (i) => setState(() => _tabIndex = i),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.point_of_sale_outlined),
+                  selectedIcon: Icon(Icons.point_of_sale),
+                  label: 'Kasir',
                 ),
-        );
-      },
+                NavigationDestination(
+                  icon: Icon(Icons.inventory_2_outlined),
+                  selectedIcon: Icon(Icons.inventory_2),
+                  label: 'Rak',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.receipt_long_outlined),
+                  selectedIcon: Icon(Icons.receipt_long),
+                  label: 'Shift',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.admin_panel_settings_outlined),
+                  selectedIcon: Icon(Icons.admin_panel_settings),
+                  label: 'Kelola',
+                ),
+              ],
+            ),
     );
   }
 }

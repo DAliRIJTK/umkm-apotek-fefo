@@ -17,21 +17,6 @@ class ShiftLedgerScreen extends StatefulWidget {
 }
 
 class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
-  void _showSnack(String message, {bool isError = false}) {
-    final t = context.tokens;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            message,
-            style: TextStyle(color: isError ? t.onDanger : t.onPrimary),
-          ),
-          backgroundColor: isError ? t.danger : t.primary,
-        ),
-      );
-  }
-
   String _formatDateTime(DateTime dt) {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
@@ -49,12 +34,9 @@ class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
       if (!mounted || role == null || role == AuthRole.locked) return;
     }
 
-    final opened = await showDialog<CashierShift>(
-      context: context,
-      builder: (_) => _OpenShiftDialog(controller: ctrl),
-    );
+    final opened = await showOpenShiftDialog(context, ctrl);
     if (!mounted || opened == null) return;
-    _showSnack('Shift ${opened.shiftCode} (${opened.cashierName}) dibuka.');
+    showAppSnackBar(context, 'Shift ${opened.shiftCode} (${opened.cashierName}) dibuka.');
   }
 
   Future<void> _handleCloseShift(CashierShift active) async {
@@ -68,7 +50,8 @@ class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
       );
       if (!mounted || role == null) return;
       if (!ctrl.isAdminUnlocked) {
-        _showSnack(
+        showAppSnackBar(
+          context,
           'Penutupan shift membutuhkan otorisasi PIN Apoteker / Admin.',
           isError: true,
         );
@@ -85,7 +68,8 @@ class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
     );
     if (!mounted || closed == null) return;
     final variance = closed.cashVarianceIdr ?? 0;
-    _showSnack(
+    showAppSnackBar(
+      context,
       'Shift ${closed.shiftCode} ditutup. Selisih kas: ${formatIdr(variance)}.',
     );
   }
@@ -94,7 +78,7 @@ class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
     final text = whatsappReceiptText(tx, widget.controller.state.config);
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    _showSnack('Struk WA ${tx.invoiceNo} disalin ke clipboard.');
+    showAppSnackBar(context, 'Struk WA ${tx.invoiceNo} disalin ke clipboard.');
   }
 
   @override
@@ -180,6 +164,12 @@ class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
     }
 
     final cashSales = active.expectedCashIdr - active.openingCashIdr;
+    final shiftSales = widget.controller.state.sales
+        .where((s) => s.shiftId == active.id)
+        .toList(growable: false);
+    final totalOmzet = shiftSales.fold<int>(0, (sum, s) => sum + s.totalSellIdr);
+    final totalCogs = shiftSales.fold<int>(0, (sum, s) => sum + s.totalCogsIdr);
+    final totalMargin = totalOmzet - totalCogs;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -238,6 +228,19 @@ class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
                   label: 'Expected Laci',
                   value: formatIdr(active.expectedCashIdr),
                   valueColor: t.primary,
+                ),
+                MetricTile(
+                  label: 'Total Omzet',
+                  value: formatIdr(totalOmzet),
+                ),
+                MetricTile(
+                  label: 'HPP FEFO',
+                  value: formatIdr(totalCogs),
+                ),
+                MetricTile(
+                  label: 'Margin Kotor',
+                  value: formatIdr(totalMargin),
+                  valueColor: t.accent,
                 ),
               ],
             ),
@@ -442,10 +445,25 @@ class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => _copyWaReceipt(tx),
-          icon: const Icon(Icons.copy_rounded, size: 18),
-          label: const Text('Salin Struk WA'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => showReceiptDialog(
+                context,
+                tx: tx,
+                config: widget.controller.state.config,
+              ),
+              icon: const Icon(Icons.receipt_outlined, size: 18),
+              label: const Text('Lihat Nota'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _copyWaReceipt(tx),
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const Text('Salin Struk WA'),
+            ),
+          ],
         ),
       ],
     );
@@ -560,109 +578,6 @@ class _ShiftLedgerScreenState extends State<ShiftLedgerScreen> {
         Text(
           entry.note,
           style: TextStyle(fontSize: 13, color: t.textPrimary),
-        ),
-      ],
-    );
-  }
-}
-
-class _OpenShiftDialog extends StatefulWidget {
-  final PharmacyController controller;
-
-  const _OpenShiftDialog({required this.controller});
-
-  @override
-  State<_OpenShiftDialog> createState() => _OpenShiftDialogState();
-}
-
-class _OpenShiftDialogState extends State<_OpenShiftDialog> {
-  final TextEditingController _cashierCtrl = TextEditingController();
-  final TextEditingController _openingCashCtrl = TextEditingController(
-    text: '200000',
-  );
-  bool _submitting = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _cashierCtrl.dispose();
-    _openingCashCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final openingCash = int.tryParse(_openingCashCtrl.text.trim());
-    if (openingCash == null) {
-      setState(() => _error = 'Nominal modal awal wajib berupa angka bulat.');
-      return;
-    }
-
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
-    try {
-      final shift = await widget.controller.openShift(
-        cashierName: _cashierCtrl.text,
-        openingCashIdr: openingCash,
-      );
-      if (!mounted) return;
-      Navigator.of(context).pop(shift);
-    } on DomainException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _submitting = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Buka Shift Baru'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _cashierCtrl,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Nama Kasir',
-                hintText: 'Contoh: Sari',
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _openingCashCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: 'Modal Awal Laci (Rp)',
-                hintText: '200000',
-              ),
-              onSubmitted: (_) => _submitting ? null : _submit(),
-            ),
-            LiveErrorText(message: _error),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: _submitting ? null : _submit,
-          child: _submitting
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Buka Shift'),
         ),
       ],
     );

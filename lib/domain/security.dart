@@ -352,6 +352,14 @@ class PinRateLimiter {
     this.lockoutDuration = const Duration(seconds: 60),
   });
 
+  int get failedAttempts => _failedAttempts;
+  DateTime? get lockedUntil => _lockedUntil;
+
+  void hydrate({required int failedAttempts, DateTime? lockedUntil}) {
+    _failedAttempts = failedAttempts;
+    _lockedUntil = lockedUntil;
+  }
+
   bool isLocked(DateTime now) {
     if (_lockedUntil == null) return false;
     if (!now.isBefore(_lockedUntil!)) {
@@ -379,7 +387,8 @@ class PinRateLimiter {
   void recordFailure(DateTime now) {
     _failedAttempts += 1;
     if (_failedAttempts >= maxAttempts) {
-      _lockedUntil = now.add(lockoutDuration);
+      final multiplier = 1 << (_failedAttempts - maxAttempts).clamp(0, 4);
+      _lockedUntil = now.add(lockoutDuration * multiplier);
     }
   }
 

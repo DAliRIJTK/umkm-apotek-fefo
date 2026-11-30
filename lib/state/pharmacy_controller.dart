@@ -62,7 +62,12 @@ class PharmacyController extends ChangeNotifier {
   }
 
   Future<void> init() => _enqueue(() async {
-        _state = await repository.loadState();
+        final loaded = await repository.loadState();
+        _state = loaded;
+        _rateLimiter.hydrate(
+          failedAttempts: loaded.config.failedPinAttempts,
+          lockedUntil: loaded.config.pinLockedUntil,
+        );
         _lastIntegrity = await repository.verifyJournalIntegrity();
         notifyListeners();
       });
@@ -89,12 +94,20 @@ class PharmacyController extends ChangeNotifier {
     return sorted.isEmpty ? null : sorted.first;
   }
 
-  (List<CartLinePreview>, CartSafetySummary) previewCart({
+  ({
+    List<DrugBatch> nextBatches,
+    List<SaleLine> lines,
+    List<CartLinePreview> previews,
+    List<DrugProduct> cartDrugs,
+    int totalSell,
+    int totalCogs,
+  }) _allocateWorkingCart({
+    required PharmacyState current,
     required List<CartItemInput> items,
-    String? patientId,
+    required DateTime today,
   }) {
-    final today = clock();
-    final workingBatches = List<DrugBatch>.from(state.batches);
+    final workingBatches = List<DrugBatch>.from(current.batches);
+    final lines = <SaleLine>[];
     final previews = <CartLinePreview>[];
     final cartDrugs = <DrugProduct>[];
     var totalSell = 0;
@@ -104,9 +117,10 @@ class PharmacyController extends ChangeNotifier {
       if (item.quantity <= 0) {
         throw const DomainException('Kuantitas item harus lebih dari 0.');
       }
-      final drug = state.drugs.firstWhere(
+      final drug = current.drugs.firstWhere(
         (d) => d.id == item.drugId,
-        orElse: () => throw DomainException('Obat ${item.drugId} tidak ditemukan.'),
+        orElse: () =>
+            throw DomainException('Obat ${item.drugId} tidak ditemukan.'),
       );
       if (!drug.isActive) {
         throw DomainException('${drug.name} sedang dinonaktifkan.');
@@ -128,10 +142,26 @@ class PharmacyController extends ChangeNotifier {
           status: nextQty == 0 ? BatchStatus.depleted : BatchStatus.active,
         );
       }
+
       final unitPrice = drug.priceForUnit(item.unitMode);
       final subtotal = item.quantity * unitPrice;
       final cogs = allocations.fold<int>(0, (sum, a) => sum + a.cogsIdr);
-
+      lines.add(
+        SaleLine(
+          drugId: drug.id,
+          drugNameSnapshot: drug.name,
+          categorySnapshot: drug.category,
+          unitMode: item.unitMode,
+          unitLabel: drug.unitLabel(item.unitMode),
+          unitQty: item.quantity,
+          conversionToBase: conv,
+          baseQtyDeducted: neededBase,
+          unitSellPriceIdr: unitPrice,
+          lineSubtotalIdr: subtotal,
+          lineCogsIdr: cogs,
+          allocations: allocations,
+        ),
+      );
       previews.add(
         CartLinePreview(
           drug: drug,
@@ -149,25 +179,61 @@ class PharmacyController extends ChangeNotifier {
       totalCogs += cogs;
     }
 
+    return (
+      nextBatches: workingBatches,
+      lines: lines,
+      previews: previews,
+      cartDrugs: cartDrugs,
+      totalSell: totalSell,
+      totalCogs: totalCogs,
+    );
+  }
+
+  (List<CartLinePreview>, CartSafetySummary) previewCart({
+    required List<CartItemInput> items,
+    String? patientId,
+  }) {
+    final current = state;
+    final allocated = _allocateWorkingCart(
+      current: current,
+      items: items,
+      today: clock(),
+    );
+
     PatientProfile? patient;
     if (patientId != null && patientId.isNotEmpty) {
-      patient = state.patients.firstWhere(
+      patient = current.patients.firstWhere(
         (p) => p.id == patientId,
-        orElse: () => throw const DomainException('Profil pasien tidak ditemukan.'),
+        orElse: () =>
+            throw const DomainException('Profil pasien tidak ditemukan.'),
       );
     }
 
     final allergyHits = SafetyPolicyEngine.detectAllergyMatches(
       patient: patient,
-      cartDrugs: cartDrugs,
+      cartDrugs: allocated.cartDrugs,
     );
     final summary = CartSafetySummary(
-      requiresPrescription: cartDrugs.any((d) => d.category.requiresPrescription),
+      requiresPrescription:
+          allocated.cartDrugs.any((d) => d.category.requiresPrescription),
       matchedAllergies: allergyHits,
-      totalSellIdr: totalSell,
-      totalEstimatedCogsIdr: totalCogs,
+      totalSellIdr: allocated.totalSell,
+      totalEstimatedCogsIdr: allocated.totalCogs,
     );
-    return (previews, summary);
+    return (allocated.previews, summary);
+  }
+
+  Future<void> _persistPinLockState() async {
+    final current = state;
+    final nextCfg = current.config.copyWith(
+      failedPinAttempts: _rateLimiter.failedAttempts,
+      pinLockedUntil: _rateLimiter.lockedUntil,
+      clearPinLock: _rateLimiter.lockedUntil == null,
+    );
+    _state = await repository.saveState(
+      current.copyWith(config: nextCfg),
+      expectedRevision: current.revision,
+    );
   }
 
   Future<AuthRole> unlockWithPin(String pin) => _enqueue(() async {
@@ -175,13 +241,18 @@ class PharmacyController extends ChangeNotifier {
         _rateLimiter.ensureNotLocked(now);
         if (!PinSecurityService.isValidPinFormat(pin)) {
           _rateLimiter.recordFailure(now);
+          await _persistPinLockState();
           notifyListeners();
           throw const DomainException('Format PIN wajib 4–8 digit angka.');
         }
 
         final cfg = state.config;
         AuthRole matched = AuthRole.locked;
-        if (PinSecurityService.verifyPin(pin, cfg.adminPinSalt, cfg.adminPinHash)) {
+        if (PinSecurityService.verifyPin(
+          pin,
+          cfg.adminPinSalt,
+          cfg.adminPinHash,
+        )) {
           matched = AuthRole.apotekerAdmin;
         } else if (PinSecurityService.verifyPin(
           pin,
@@ -193,6 +264,7 @@ class PharmacyController extends ChangeNotifier {
 
         if (matched == AuthRole.locked) {
           _rateLimiter.recordFailure(now);
+          await _persistPinLockState();
           notifyListeners();
           final lockedNow = _rateLimiter.isLocked(now);
           throw DomainException(
@@ -203,6 +275,7 @@ class PharmacyController extends ChangeNotifier {
         }
 
         _rateLimiter.reset();
+        await _persistPinLockState();
         _sessionRole = matched;
         _activeActorName = matched == AuthRole.apotekerAdmin
             ? 'Apt. Rahma (Admin)'
@@ -211,11 +284,11 @@ class PharmacyController extends ChangeNotifier {
         return matched;
       });
 
-  void lockSession() {
-    _sessionRole = AuthRole.locked;
-    _activeActorName = 'Terkunci';
-    notifyListeners();
-  }
+  Future<void> lockSession() => _enqueue(() async {
+        _sessionRole = AuthRole.locked;
+        _activeActorName = 'Terkunci';
+        notifyListeners();
+      });
 
   void _requireRole(AuthRole minimum) {
     if (_sessionRole == AuthRole.locked) {
@@ -314,69 +387,16 @@ class PharmacyController extends ChangeNotifier {
               )
             : null;
 
-        // Gabungkan permintaan per drugId agar cek agregat FEFO atomik terhadap batch bersama
-        final workingBatches = List<DrugBatch>.from(current.batches);
-        final lines = <SaleLine>[];
-        final cartDrugs = <DrugProduct>[];
-        var totalSell = 0;
-        var totalCogs = 0;
-
-        for (final item in items) {
-          if (item.quantity <= 0) {
-            throw const DomainException('Kuantitas item harus lebih dari 0.');
-          }
-          final drug = current.drugs.firstWhere(
-            (d) => d.id == item.drugId,
-            orElse: () =>
-                throw DomainException('Obat ${item.drugId} tidak ditemukan.'),
-          );
-          if (!drug.isActive) {
-            throw DomainException('${drug.name} sedang non-aktif.');
-          }
-
-          final conv = drug.conversionToBase(item.unitMode);
-          final neededBase = item.quantity * conv;
-          final allocations = FefoAllocator.allocate(
-            drug: drug,
-            batches: workingBatches,
-            neededBaseQty: neededBase,
-            today: today,
-          );
-
-          // Terapkan pengurangan ke workingBatches untuk validasi item berikutnya
-          for (final alloc in allocations) {
-            final idx = workingBatches.indexWhere((b) => b.id == alloc.batchId);
-            final target = workingBatches[idx];
-            final nextQty = target.qtyRemainingBase - alloc.qtyBase;
-            workingBatches[idx] = target.copyWith(
-              qtyRemainingBase: nextQty,
-              status: nextQty == 0 ? BatchStatus.depleted : BatchStatus.active,
-            );
-          }
-
-          final unitPrice = drug.priceForUnit(item.unitMode);
-          final subtotal = item.quantity * unitPrice;
-          final lineCogs = allocations.fold<int>(0, (s, a) => s + a.cogsIdr);
-          lines.add(
-            SaleLine(
-              drugId: drug.id,
-              drugNameSnapshot: drug.name,
-              categorySnapshot: drug.category,
-              unitMode: item.unitMode,
-              unitLabel: drug.unitLabel(item.unitMode),
-              unitQty: item.quantity,
-              conversionToBase: conv,
-              baseQtyDeducted: neededBase,
-              unitSellPriceIdr: unitPrice,
-              lineSubtotalIdr: subtotal,
-              lineCogsIdr: lineCogs,
-              allocations: allocations,
-            ),
-          );
-          cartDrugs.add(drug);
-          totalSell += subtotal;
-          totalCogs += lineCogs;
-        }
+        final allocated = _allocateWorkingCart(
+          current: current,
+          items: items,
+          today: today,
+        );
+        final workingBatches = allocated.nextBatches;
+        final lines = allocated.lines;
+        final cartDrugs = allocated.cartDrugs;
+        final totalSell = allocated.totalSell;
+        final totalCogs = allocated.totalCogs;
 
         SafetyPolicyEngine.enforceCheckoutSafety(
           cartDrugs: cartDrugs,
@@ -455,6 +475,10 @@ class PharmacyController extends ChangeNotifier {
                 )
                 .toList(growable: false);
 
+        final overrideNote =
+            (allergyOverrideReason != null && allergyOverrideReason.trim().isNotEmpty)
+                ? ' [Override Alergi: ${allergyOverrideReason.trim()}]'
+                : '';
         final newEntries = <StockJournalEntry>[];
         var prev = _lastCrc32(current);
         var nextSeq = current.journal.length;
@@ -469,7 +493,7 @@ class PharmacyController extends ChangeNotifier {
               deltaQtyBase: -alloc.qtyBase,
               referenceId: invoiceNo,
               note:
-                  'FEFO ${line.drugNameSnapshot} (${alloc.batchNo} ED ${formatDateIso(alloc.expiryDate)})',
+                  'FEFO ${line.drugNameSnapshot} (${alloc.batchNo} ED ${formatDateIso(alloc.expiryDate)})$overrideNote',
               prevCrc32: prev,
             );
             newEntries.add(entry);
@@ -530,8 +554,8 @@ class PharmacyController extends ChangeNotifier {
         if (quantity <= 0) {
           throw const DomainException('Jumlah penerimaan batch harus > 0.');
         }
-        if (totalPurchaseCostIdr < 0) {
-          throw const DomainException('Harga beli PBF tidak boleh negatif.');
+        if (totalPurchaseCostIdr <= 0) {
+          throw const DomainException('Total harga beli PBF harus lebih dari Rp 0.');
         }
         final today = clock();
         if (!dateOnly(expiryDate).isAfter(dateOnly(today))) {
@@ -542,6 +566,9 @@ class PharmacyController extends ChangeNotifier {
 
         final qtyBase = quantity * drug.conversionToBase(inputUnitMode);
         final costPerBase = (totalPurchaseCostIdr / qtyBase).round();
+        if (costPerBase <= 0) {
+          throw const DomainException('HPP per satuan dasar harus lebih dari Rp 0.');
+        }
 
         final batch = DrugBatch(
           id: _nextId('BTH'),
@@ -758,6 +785,9 @@ class PharmacyController extends ChangeNotifier {
           newJournalEntries: [entry],
         );
         _state = saved;
+        if (_sessionRole == AuthRole.kasir) {
+          _activeActorName = shift.cashierName;
+        }
         _lastIntegrity = await repository.verifyJournalIntegrity();
         notifyListeners();
         return shift;
@@ -779,6 +809,11 @@ class PharmacyController extends ChangeNotifier {
         }
         final open = current.shifts[idx];
         final variance = actualCashIdr - open.expectedCashIdr;
+        if (variance != 0 && note.trim().length < 4) {
+          throw const DomainException(
+            'Terdapat selisih kas laci: wajib isi catatan penyebab selisih (min. 4 karakter).',
+          );
+        }
         final closed = open.copyWith(
           status: ShiftStatus.closed,
           closedAt: clock(),
@@ -1076,5 +1111,25 @@ class PharmacyController extends ChangeNotifier {
         _lastIntegrity = result;
         notifyListeners();
         return result;
+      });
+
+  Future<int> syncOutboxBatch() => _enqueue(() async {
+        _requireRole(AuthRole.apotekerAdmin);
+        final current = state;
+        final pendingCount =
+            current.outbox.where((o) => o.status == 'PENDING').length;
+        if (pendingCount == 0) return 0;
+
+        final nextOutbox = current.outbox
+            .map(
+              (o) => o.status == 'PENDING' ? o.copyWith(status: 'SYNCED') : o,
+            )
+            .toList(growable: false);
+        _state = await repository.saveState(
+          current.copyWith(outbox: nextOutbox),
+          expectedRevision: current.revision,
+        );
+        notifyListeners();
+        return pendingCount;
       });
 }

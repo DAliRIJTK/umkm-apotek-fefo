@@ -126,14 +126,14 @@ class SafetyPolicyEngine {
   }) {
     final needsRx = cartDrugs.any((d) => d.category.requiresPrescription);
     if (needsRx) {
-      if (prescriptionNo == null || prescriptionNo.trim().isEmpty) {
+      if (prescriptionNo == null || prescriptionNo.trim().length < 3) {
         throw const DomainException(
-          'Keranjang memuat Obat Keras: nomor resep wajib diisi.',
+          'Keranjang memuat Obat Keras: nomor resep wajib diisi (min. 3 karakter).',
         );
       }
-      if (doctorName == null || doctorName.trim().isEmpty) {
+      if (doctorName == null || doctorName.trim().length < 3) {
         throw const DomainException(
-          'Keranjang memuat Obat Keras: nama dokter penulis resep wajib diisi.',
+          'Keranjang memuat Obat Keras: nama dokter penulis resep wajib diisi (min. 3 karakter).',
         );
       }
     }

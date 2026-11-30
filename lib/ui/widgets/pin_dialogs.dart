@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -36,12 +39,34 @@ class _PinUnlockDialog extends StatefulWidget {
 
 class _PinUnlockDialogState extends State<_PinUnlockDialog> {
   final TextEditingController _pinController = TextEditingController();
+  Timer? _countdownTimer;
   bool _obscure = true;
   bool _submitting = false;
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _syncLockTimer();
+  }
+
+  void _syncLockTimer() {
+    _countdownTimer?.cancel();
+    if (widget.controller.remainingLockoutSeconds() > 0) {
+      _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() {
+          if (widget.controller.remainingLockoutSeconds() <= 0) {
+            _countdownTimer?.cancel();
+          }
+        });
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _countdownTimer?.cancel();
     _pinController.dispose();
     super.dispose();
   }
@@ -61,6 +86,7 @@ class _PinUnlockDialogState extends State<_PinUnlockDialog> {
         _error = e.message;
         _submitting = false;
       });
+      _syncLockTimer();
     }
   }
 
@@ -79,24 +105,26 @@ class _PinUnlockDialogState extends State<_PinUnlockDialog> {
               widget.reason,
               style: TextStyle(fontSize: 13, color: t.textSecondary),
             ),
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: t.surfaceAlt,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: t.border),
-              ),
-              child: Text(
-                'Demo Lokal: Kasir ${SeedData.demoKasirPin} • Apoteker ${SeedData.demoAdminPin}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: t.textPrimary,
+            if (kDebugMode) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: t.surfaceAlt,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: t.border),
+                ),
+                child: Text(
+                  'Demo Lokal (Default): Kasir ${SeedData.demoKasirPin} • Apoteker ${SeedData.demoAdminPin}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: t.textPrimary,
+                  ),
                 ),
               ),
-            ),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _pinController,
@@ -113,11 +141,11 @@ class _PinUnlockDialogState extends State<_PinUnlockDialog> {
                   icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
                 ),
               ),
-              onSubmitted: (_) => _submitting ? null : _submit(),
+              onSubmitted: (_) => (_submitting || lockSecs > 0) ? null : _submit(),
             ),
             if (lockSecs > 0)
               LiveErrorText(
-                message: 'Terkunci sementara ($lockSecs detik).',
+                message: 'Sesi terkunci sementara. Coba lagi dalam $lockSecs detik.',
               )
             else
               LiveErrorText(message: _error),
@@ -130,7 +158,7 @@ class _PinUnlockDialogState extends State<_PinUnlockDialog> {
           child: const Text('Batal'),
         ),
         FilledButton(
-          onPressed: _submitting ? null : _submit,
+          onPressed: (_submitting || lockSecs > 0) ? null : _submit,
           child: _submitting
               ? const SizedBox(
                   width: 18,

@@ -72,7 +72,7 @@ enum AuthRole {
 
   static AuthRole fromCode(String code) => values.firstWhere(
         (e) => e.code == code,
-        orElse: () => AuthRole.locked,
+        orElse: () => throw DomainException('Peran akses tidak valid: $code'),
       );
 }
 
@@ -906,6 +906,8 @@ class PharmacyConfig {
   final String kasirPinHash;
   final String adminPinSalt;
   final String adminPinHash;
+  final int failedPinAttempts;
+  final DateTime? pinLockedUntil;
   final DateTime seededAt;
 
   const PharmacyConfig({
@@ -917,18 +919,22 @@ class PharmacyConfig {
     required this.kasirPinHash,
     required this.adminPinSalt,
     required this.adminPinHash,
+    this.failedPinAttempts = 0,
+    this.pinLockedUntil,
     required this.seededAt,
   });
 
   PharmacyConfig copyWith({
-    String? pharmacyName,
     String? kasirPinSalt,
     String? kasirPinHash,
     String? adminPinSalt,
     String? adminPinHash,
+    int? failedPinAttempts,
+    DateTime? pinLockedUntil,
+    bool clearPinLock = false,
   }) {
     return PharmacyConfig(
-      pharmacyName: pharmacyName ?? this.pharmacyName,
+      pharmacyName: pharmacyName,
       siaNumber: siaNumber,
       phone: phone,
       address: address,
@@ -936,6 +942,9 @@ class PharmacyConfig {
       kasirPinHash: kasirPinHash ?? this.kasirPinHash,
       adminPinSalt: adminPinSalt ?? this.adminPinSalt,
       adminPinHash: adminPinHash ?? this.adminPinHash,
+      failedPinAttempts: failedPinAttempts ?? this.failedPinAttempts,
+      pinLockedUntil:
+          clearPinLock ? null : (pinLockedUntil ?? this.pinLockedUntil),
       seededAt: seededAt,
     );
   }
@@ -949,6 +958,8 @@ class PharmacyConfig {
         'kasirPinHash': kasirPinHash,
         'adminPinSalt': adminPinSalt,
         'adminPinHash': adminPinHash,
+        'failedPinAttempts': failedPinAttempts,
+        'pinLockedUntil': pinLockedUntil?.toIso8601String(),
         'seededAt': seededAt.toIso8601String(),
       };
 
@@ -961,6 +972,10 @@ class PharmacyConfig {
         kasirPinHash: json['kasirPinHash']! as String,
         adminPinSalt: json['adminPinSalt']! as String,
         adminPinHash: json['adminPinHash']! as String,
+        failedPinAttempts: ((json['failedPinAttempts'] as num?) ?? 0).toInt(),
+        pinLockedUntil: json['pinLockedUntil'] == null
+            ? null
+            : DateTime.parse(json['pinLockedUntil']! as String),
         seededAt: DateTime.parse(json['seededAt']! as String),
       );
 }

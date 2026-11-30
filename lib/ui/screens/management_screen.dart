@@ -24,28 +24,14 @@ class ManagementScreen extends StatefulWidget {
 }
 
 class _ManagementScreenState extends State<ManagementScreen> {
-  void _showSnack(String message, {bool isError = false}) {
-    final t = context.tokens;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            message,
-            style: TextStyle(color: isError ? t.onDanger : t.onPrimary),
-          ),
-          backgroundColor: isError ? t.danger : t.primary,
-        ),
-      );
-  }
-
   Future<bool> _ensureAdminRole(String reason) async {
     final ctrl = widget.controller;
     if (ctrl.isAdminUnlocked) return true;
     final role = await showPinUnlockDialog(context, ctrl, reason: reason);
     if (!mounted || role == null) return false;
     if (!ctrl.isAdminUnlocked) {
-      _showSnack(
+      showAppSnackBar(
+        context,
         'Aksi ini membutuhkan otorisasi PIN Apoteker / Admin.',
         isError: true,
       );
@@ -57,13 +43,16 @@ class _ManagementScreenState extends State<ManagementScreen> {
   Future<void> _handleUnlockSession() async {
     final role = await showPinUnlockDialog(context, widget.controller);
     if (!mounted || role == null) return;
-    _showSnack('Sesi aktif: ${role.label} (${widget.controller.activeActorName}).');
+    showAppSnackBar(
+      context,
+      'Sesi aktif: ${role.label} (${widget.controller.activeActorName}).',
+    );
   }
 
   Future<void> _handleChangePin() async {
     final changed = await showChangePinDialog(context, widget.controller);
     if (!mounted || changed != true) return;
-    _showSnack('PIN akses berhasil diperbarui.');
+    showAppSnackBar(context, 'PIN akses berhasil diperbarui.');
   }
 
   Future<void> _handleAddDrug() async {
@@ -77,7 +66,7 @@ class _ManagementScreenState extends State<ManagementScreen> {
       builder: (_) => _AddDrugDialog(controller: widget.controller),
     );
     if (!mounted || created == null) return;
-    _showSnack('Obat ${created.name} (${created.sku}) ditambahkan.');
+    showAppSnackBar(context, 'Obat ${created.name} (${created.sku}) ditambahkan.');
   }
 
   Future<void> _handleUpsertPatient([PatientProfile? existing]) async {
@@ -94,7 +83,8 @@ class _ManagementScreenState extends State<ManagementScreen> {
       ),
     );
     if (!mounted || saved == null) return;
-    _showSnack(
+    showAppSnackBar(
+      context,
       existing == null
           ? 'Pasien ${saved.name} ditambahkan.'
           : 'Profil pasien ${saved.name} diperbarui.',
@@ -104,7 +94,22 @@ class _ManagementScreenState extends State<ManagementScreen> {
   Future<void> _handleVerifyIntegrity() async {
     final result = await widget.controller.verifyJournalIntegrity();
     if (!mounted) return;
-    _showSnack(result.reason, isError: !result.isValid);
+    showAppSnackBar(context, result.reason, isError: !result.isValid);
+  }
+
+  Future<void> _handleSyncOutbox() async {
+    final ok = await _ensureAdminRole(
+      'Masukkan PIN Apoteker / Admin untuk menandai sinkronisasi Outbox MongoDB 7.',
+    );
+    if (!mounted || !ok) return;
+    final count = await widget.controller.syncOutboxBatch();
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      count == 0
+          ? 'Tidak ada antrean outbox PENDING.'
+          : '$count entri outbox ditandai SYNCED ke MongoDB 7.',
+    );
   }
 
   @override
@@ -196,9 +201,10 @@ class _ManagementScreenState extends State<ManagementScreen> {
                 ),
                 OutlinedButton.icon(
                   onPressed: ctrl.isAuthenticated
-                      ? () {
-                          ctrl.lockSession();
-                          _showSnack('Sesi dikunci.');
+                      ? () async {
+                          await ctrl.lockSession();
+                          if (!mounted) return;
+                          showAppSnackBar(context, 'Sesi dikunci.');
                         }
                       : null,
                   icon: const Icon(Icons.lock_outline, size: 18),
@@ -497,13 +503,21 @@ class _ManagementScreenState extends State<ManagementScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _handleVerifyIntegrity,
-                icon: const Icon(Icons.security_update_good_outlined),
-                label: const Text('Verifikasi Integritas CRC32'),
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _handleVerifyIntegrity,
+                  icon: const Icon(Icons.security_update_good_outlined),
+                  label: const Text('Verifikasi Integritas CRC32'),
+                ),
+                FilledButton.icon(
+                  onPressed: pendingCount > 0 ? _handleSyncOutbox : null,
+                  icon: const Icon(Icons.cloud_sync_outlined),
+                  label: const Text('Sinkron Outbox'),
+                ),
+              ],
             ),
           ],
         ),

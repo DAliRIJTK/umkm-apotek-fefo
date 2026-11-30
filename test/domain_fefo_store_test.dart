@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:umkm_app/data/pharmacy_store_repository.dart';
 import 'package:umkm_app/domain/models.dart';
 import 'package:umkm_app/domain/security.dart';
+import 'package:umkm_app/domain/seed_data.dart';
 import 'package:umkm_app/state/pharmacy_controller.dart';
 
 void main() {
@@ -43,12 +44,11 @@ void main() {
   });
 
   group('KT-1, KT-2, KT-3: Alokasi FEFO, Blokir ED & Multi-Satuan', () {
-    test('KT-1: Penjualan 50 tablet Paracetamol split FEFO lintas 2 batch & hitung HPP akurat', () async {
+    test('KT-1: Penjualan 40 tablet sisa Paracetamol split FEFO lintas 2 batch & hitung HPP akurat', () async {
       final ctrl = await createInMemoryController();
       await ctrl.unlockWithPin('1122');
 
-      // Seed awal: BTH-001 (ED 2026-12-20) sisa 35 tab @Rp260; BTH-002 (ED 2027-09-15) sisa 120 tab @Rp250.
-      // Catatan: seed memiliki 1 transaksi awal? Pastikan kita pakai seed bersih atau hitung sisa saat ini.
+      // Seed awal BTH-001 (ED 2026-12-20): 35 awal - 10 terjual di seed = 25 sisa @Rp260; BTH-002 (ED 2027-09-15): 120 sisa @Rp250.
       final pctBatchesBefore = ctrl.batchesForDrug('OBT-001');
       final firstBatchRemaining = pctBatchesBefore.first.qtyRemainingBase;
       expect(firstBatchRemaining, 25); // 35 - 10 (1 strip di transaksi contoh awal)
@@ -250,6 +250,10 @@ void main() {
         paidIdr: 10000,
       );
       expect(tx.allergyOverrideReason, contains('Konfirmasi dr. Budi'));
+      expect(
+        ctrl.state.journal.last.note,
+        contains('Override Alergi: Konfirmasi dr. Budi'),
+      );
     });
 
     test('KT-6 & KT-7: Gate Shift Kasir, PIN Rate Limit 5x, Opname & Pemusnahan ED', () async {
@@ -294,7 +298,13 @@ void main() {
       expect(disposed.status, BatchStatus.disposed);
       expect(disposed.qtyRemainingBase, 0);
 
-      // Tutup shift aktif -> expected cash 300.000 + 13.000 = 313.000
+      // Tutup shift dengan selisih kas tanpa catatan wajib ditolak
+      await expectLater(
+        () => ctrl.closeActiveShift(actualCashIdr: 310000, note: ''),
+        throwsA(isA<DomainException>()),
+      );
+
+      // Tutup shift aktif dengan catatan selisih -> expected cash 300.000 + 13.000 = 313.000
       final closed = await ctrl.closeActiveShift(
         actualCashIdr: 310000,
         note: 'Kurang receh Rp 3.000',
@@ -358,7 +368,14 @@ void main() {
       final ctrl2 = PharmacyController(repository: repo2, clock: fixedClock);
       await ctrl2.init();
       expect(ctrl2.state.sales.length, 2);
+      expect(ctrl2.state.outbox.where((o) => o.status == 'PENDING').length, 1);
       expect((await ctrl2.verifyJournalIntegrity()).isValid, isTrue);
+
+      // Sinkron outbox ke status SYNCED
+      await ctrl2.unlockWithPin(SeedData.demoAdminPin);
+      final synced = await ctrl2.syncOutboxBatch();
+      expect(synced, 1);
+      expect(ctrl2.state.outbox.every((o) => o.status == 'SYNCED'), isTrue);
 
       // Uji CAS conflict langsung di repository
       final snap = await repo2.loadState();
@@ -370,7 +387,7 @@ void main() {
         throwsA(isA<ConcurrencyConflictException>()),
       );
 
-      // Uji deteksi tamper 1 baris di stock_journal.jsonl
+      // Uji deteksi tamper 1 baris di stock_journal.jsonl + fail-closed loadState
       final journalFile = File('${tempDir.path}${Platform.pathSeparator}stock_journal.jsonl');
       final original = await journalFile.readAsString();
       await journalFile.writeAsString(original.replaceFirst('SALE_FEFO_DEDUCT', 'TAMPERED_ACTION_'));
@@ -378,6 +395,44 @@ void main() {
       final checkAfterTamper = await repo2.verifyJournalIntegrity();
       expect(checkAfterTamper.isValid, isFalse);
       expect(checkAfterTamper.brokenAtSeq, isNotNull);
+      await expectLater(
+        () => repo2.loadState(),
+        throwsA(isA<DomainException>()),
+      );
+    });
+
+    test('Lockout PIN persisten bertahan melewati restart repository', () async {
+      final tempDir = await Directory.systemTemp.createTemp('obatsaku_lock_');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final now = DateTime(2026, 11, 30, 15, 0);
+      final ctrl1 = PharmacyController(
+        repository: PartitionedLocalStoreRepository(directory: tempDir),
+        clock: () => now,
+      );
+      await ctrl1.init();
+      for (var i = 0; i < 5; i++) {
+        await expectLater(
+          () => ctrl1.unlockWithPin('000000'),
+          throwsA(isA<DomainException>()),
+        );
+      }
+
+      // Buat controller baru pasca restart -> harus tetap terkunci!
+      final ctrl2 = PharmacyController(
+        repository: PartitionedLocalStoreRepository(directory: tempDir),
+        clock: () => now.add(const Duration(seconds: 10)),
+      );
+      await ctrl2.init();
+      expect(ctrl2.remainingLockoutSeconds(), greaterThan(0));
+      await expectLater(
+        () => ctrl2.unlockWithPin('135790'),
+        throwsA(isA<DomainException>()),
+      );
     });
 
     test('Konkurensi mutasi paralel tereksekusi serial tanpa stok negatif', () async {

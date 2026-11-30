@@ -50,7 +50,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ObatSaku • Kasir FEFO'), findsOneWidget);
-    expect(find.text('Paracetamol 500 mg'), findsOneWidget);
 
     await tester.tap(find.text('Rak'));
     await tester.pumpAndSettle();
@@ -60,6 +59,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ObatSaku • Shift & Kartu Stok'), findsOneWidget);
     expect(find.text('SHF-20261130-01'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Lihat Nota'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Lihat Nota'), findsOneWidget);
 
     await tester.tap(find.text('Kelola'));
     await tester.pumpAndSettle();
@@ -76,7 +81,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Alur PIN unlock, tambah keranjang, peringatan alergi & checkout', (
+  testWidgets('Tablet 800x600 menampilkan NavigationRail dengan benar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final ctrl = await createReadyController();
+    await tester.pumpWidget(ObatSakuApp(controller: ctrl));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Alur PIN unlock, tambah keranjang, & checkout cetak nota WA', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(420, 900);
@@ -99,7 +121,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kasir'), findsWidgets);
 
-    // Scroll ke atas tengah lalu tambah 1 strip Paracetamol
+    // Scroll ke daftar obat lalu tambah 1 strip Paracetamol
     await tester.drag(find.byType(ListView).first, const Offset(0, -220));
     await tester.pumpAndSettle();
     final stripButtons = find.textContaining('+1 strip');
@@ -108,7 +130,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Bayar & Potong FEFO'), findsOneWidget);
 
-    // Scroll ke tombol checkout lalu proses
     await tester.scrollUntilVisible(
       find.text('Bayar & Potong FEFO'),
       150,
@@ -121,7 +142,49 @@ void main() {
     expect(ctrl.state.sales.length, 2);
   });
 
-  testWidgets('Aksesibilitas WCAG Light & Dark Mode lolos pedoman Flutter', (
+  testWidgets('UI Kasir memunculkan gerbang Obat Keras & Peringatan Alergi pasien', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(440, 920);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final ctrl = await createReadyController();
+    await ctrl.unlockWithPin(SeedData.demoKasirPin);
+    await tester.pumpWidget(ObatSakuApp(controller: ctrl));
+    await tester.pumpAndSettle();
+
+    // Filter Obat Keras dan tambahkan Amoxicillin 1 strip
+    await tester.tap(find.text('Obat Keras'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -240));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('+1 strip (Rp 9.500)').first);
+    await tester.pumpAndSettle();
+
+    // Pastikan kolom Resep & Dokter muncul di keranjang
+    await tester.scrollUntilVisible(
+      find.text('No. Resep (Wajib untuk Obat Keras)'),
+      -150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('No. Resep (Wajib untuk Obat Keras)'), findsOneWidget);
+
+    // Pilih pasien Ibu Siti Aminah -> muncul peringatan alergi amoxicillin!
+    await tester.scrollUntilVisible(
+      find.byType(DropdownButtonFormField<String?>),
+      -120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<String?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Ibu Siti Aminah').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Terdeteksi kecocokan alergi'), findsOneWidget);
+  });
+
+  testWidgets('Aksesibilitas WCAG Light & Dark Mode lolos pedoman Flutter di seluruh 4 tab', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(400, 860);
@@ -137,9 +200,13 @@ void main() {
       await tester.pumpAndSettle();
 
       final handle = tester.ensureSemantics();
-      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      for (final tab in ['Kasir', 'Rak', 'Shift', 'Kelola']) {
+        await tester.tap(find.text(tab).last);
+        await tester.pumpAndSettle();
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      }
       handle.dispose();
     }
   });
@@ -147,7 +214,6 @@ void main() {
   testWidgets('Responsif skala teks 1.6x (375px) & lanskap (667x375) bebas overflow', (
     tester,
   ) async {
-    // 1. Small phone 375px + 1.6x text scale across tabs
     tester.view.physicalSize = const Size(375, 760);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -170,7 +236,7 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    // 2. Landscape 667x375
+    // Landscape 667x375 across all tabs
     tester.view.physicalSize = const Size(667, 375);
     await tester.pumpWidget(
       wrapViewport(
@@ -181,5 +247,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    for (final tab in ['Kasir', 'Rak', 'Shift', 'Kelola']) {
+      await tester.tap(find.text(tab).last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
   });
 }
